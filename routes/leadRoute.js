@@ -1,6 +1,6 @@
 import { Router } from "express"
-import { checkLeadSimilarity, createLead, createSingleLead, deleteLeads, getAllLeads, getInterestedCourses, getLeadsCount, getLeadSources, getOrderDetails, markJoinedFromAttendance, updateLeads, updateSingleCreatedLead, updateSingleLead } from "../controllers/leadController.js"
-import { verifyAdmin } from "../middleware/authMiddleware.js"
+import { checkLeadSimilarity, createLead, createSingleLead, deleteCoursePaymentHistory, deleteLeads, getAllLeads, getInterestedCourses, getLeadsCount, getLeadSources, getOrderDetails, markJoinedFromAttendance, updateLeads, updateSingleCreatedLead, updateSingleLead } from "../controllers/leadController.js"
+import { verifyAdmin, verifyToken } from "../middleware/authMiddleware.js"
 
 export const leadRoute = Router()
 
@@ -17,4 +17,5 @@ leadRoute.patch("/", updateLeads)
 leadRoute.patch("/:id", updateSingleLead)
 leadRoute.post("/mark-attendence", markJoinedFromAttendance)
 leadRoute.delete("/" , verifyAdmin , deleteLeads)
+leadRoute.delete("/:id/payments/:paymentId", verifyToken, verifyAdmin,  deleteCoursePaymentHistory);
 

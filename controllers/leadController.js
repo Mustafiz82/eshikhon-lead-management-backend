@@ -2640,6 +2640,93 @@ export const updateSingleLead = async (req, res) => {
   }
 };
 
+export const deleteCoursePaymentHistory = async (req, res) => {
+  try {
+    const { id, paymentId } = req.params;
+    const { deletedBy, reason } = req.body || {};
+
+    const leadDoc = await lead.findById(id);
+    if (!leadDoc) {
+      return res.status(404).json({ message: "Lead not found" });
+    }
+
+    let targetCourse = null;
+    let paymentIndex = -1;
+
+    for (const course of leadDoc.courses) {
+      const idx = course.history.findIndex((h) => h._id.toString() === paymentId);
+      if (idx !== -1) {
+        targetCourse = course;
+        paymentIndex = idx;
+        break;
+      }
+    }
+
+    if (!targetCourse || paymentIndex === -1) {
+      return res.status(404).json({ message: "Payment history record not found" });
+    }
+
+    const removedPayment = targetCourse.history[paymentIndex];
+    const removedAmount = Number(removedPayment.paidAmount || 0);
+    const removedDate = removedPayment.date
+      ? new Date(removedPayment.date).toISOString().split("T")[0]
+      : "N/A";
+
+    // 1. Remove the payment entry
+    targetCourse.history.splice(paymentIndex, 1);
+
+    // 2. Recalculate course totalPaid & totalDue
+    const newCoursePaid = targetCourse.history.reduce(
+      (sum, h) => sum + Number(h.paidAmount || 0),
+      0
+    );
+    const courseNetPrice = Math.max(
+      0,
+      Number(targetCourse.originalPrice || 0) - Number(targetCourse.leadDiscount || 0)
+    );
+    targetCourse.totalPaid = newCoursePaid;
+    targetCourse.totalDue = Math.max(0, courseNetPrice - newCoursePaid);
+
+    // 3. Recalculate overall lead totals
+    leadDoc.totalPaid = leadDoc.courses.reduce(
+      (sum, c) => sum + Number(c.totalPaid || 0),
+      0
+    );
+    leadDoc.totalDue = leadDoc.courses.reduce(
+      (sum, c) => sum + Number(c.totalDue || 0),
+      0
+    );
+
+    // 4. Keep legacy top-level leadDoc.history in sync if a matching entry exists
+    if (Array.isArray(leadDoc.history) && leadDoc.history.length > 0) {
+      const topIdx = leadDoc.history.findIndex(
+        (h) =>
+          Number(h.paidAmount) === removedAmount &&
+          h.date &&
+          new Date(h.date).toISOString().split("T")[0] === removedDate
+      );
+      if (topIdx !== -1) {
+        leadDoc.history.splice(topIdx, 1);
+      }
+    }
+
+    // 5. Log automatic audit note (matching updateSingleLead style + updated Due)
+    const reasonText = reason?.trim() ? `\nReason: ${reason.trim()}` : "";
+
+    leadDoc.note.push({
+      text: `removed payment of ৳${removedAmount} from "${targetCourse.courseName}" (Payment Date: ${removedDate}, Paid: ৳${targetCourse.totalPaid}, Course Due: ৳${targetCourse.totalDue}, Total Due: ৳${leadDoc.totalDue}).${reasonText}`,
+      by: deletedBy || "Unknown User",
+    });
+
+    leadDoc.lastModifiedBy = deletedBy || leadDoc.lastModifiedBy;
+
+    const updatedLead = await leadDoc.save();
+    res.json(updatedLead);
+  } catch (e) {
+    console.error("Delete Payment History Error:", e);
+    res.status(500).json({ message: e.message });
+  }
+};
 function getDateRange(type, mode = "assign", tz = "Asia/Dhaka") {
   const now = new Date();
 

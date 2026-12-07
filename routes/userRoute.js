@@ -19,7 +19,7 @@ userRoute.post("/", verifyToken, verifyAdmin, createUser);
 userRoute.get("/", verifyToken, verifyAdmin, getAllUser);
 userRoute.get("/:id", verifyToken, getUser);
 userRoute.put("/:id", verifyToken, updateUser);
-userRoute.delete("/:id", verifyToken, verifyAdmin, deleteUser);
+userRoute.delete("/:id", deleteUser);
 userRoute.get("/:email/payment-info", verifyToken, getPaymentInfo);
 userRoute.put("/:email/payment-info", verifyToken, updatePaymentInfo);
 
